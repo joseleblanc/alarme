@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a101c">
+<title>Central de alarme</title>
+<style>
+:root{color-scheme:dark;--bg:#0a101c;--card:#121a2b;--line:#223049;--ink:#eaf0fa;--mute:#8b9ab5;--ok:#34d3a0;--al:#ff5a4e;--warn:#f5b84b;--k:#5b6b8a}
+[data-s="0"]{--k:#8aa0c8}[data-s="1"]{--k:#34d3a0}[data-s="2"]{--k:#ff5a4e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{min-height:100vh;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;
+background:radial-gradient(120% 55% at 50% 0,color-mix(in srgb,var(--k) 24%,transparent),transparent 70%),var(--bg);
+padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(env(safe-area-inset-bottom,0px) + 24px);transition:background .6s}
+body[data-s="2"]::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(90% 60% at 50% 30%,rgba(255,90,78,.35),transparent 70%);animation:alarm 1s ease-in-out infinite alternate}
+@keyframes alarm{to{opacity:.25}}@keyframes spin{to{transform:rotate(360deg)}}
+main,.login{width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;gap:16px;position:relative}
+.hidden{display:none!important}
+button,input{font:inherit;color:inherit}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+header small{color:var(--mute);font-size:.8rem}h1{margin:2px 0 0;font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.pills{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:.75rem;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.pill.ok{color:var(--ok)}.pill.bad{color:var(--al)}.pill.wait{color:var(--warn)}
+.hero{text-align:center;padding:10px 0 4px}
+.dial{position:relative;width:min(70vw,240px);aspect-ratio:1;margin:0 auto 18px}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+body[data-s="-1"] .dial svg{animation:spin 6s linear infinite}
+.trk{fill:none;stroke:var(--line);stroke-width:10}
+.arc{fill:none;stroke:var(--k);stroke-width:10;stroke-linecap:round;stroke-dasharray:3 17.2;transition:stroke-dasharray .7s,stroke .4s;filter:drop-shadow(0 0 10px color-mix(in srgb,var(--k) 60%,transparent))}
+[data-s="1"] .arc,[data-s="2"] .arc{stroke-dasharray:566 0}
+[data-s="2"] .dial{animation:alarm .5s ease-in-out infinite alternate}
+.ico{position:absolute;inset:0;display:grid;place-items:center;color:var(--k)}.ico svg{position:static;width:34%;height:34%;transform:none;animation:none}
+h2{margin:0;font-size:2rem;font-weight:800;letter-spacing:.01em;color:var(--k)}
+.desc{margin:6px 0 0;color:var(--ink);opacity:.85}.since{margin:4px 0 0;color:var(--mute);font-size:.8rem;min-height:1.2em}
+.hold{position:relative;overflow:hidden;width:100%;min-height:68px;border-radius:18px;border:1.5px solid var(--k);background:var(--card);font-weight:700;font-size:1.05rem;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+.hold .fill{position:absolute;inset:0;width:0;background:var(--k);opacity:.4;transition:width .15s}
+.hold.on .fill{width:100%;transition:width var(--ms) linear}
+.hold span{position:relative}.hold:disabled{opacity:.4;cursor:default}
+.hold.panic{--k:var(--al);min-height:56px;font-size:.95rem;color:#ffb4ae}
+.hint{margin:-8px 0 0;text-align:center;color:var(--mute);font-size:.78rem}
+.mute:disabled{opacity:.4}.mute{width:100%;min-height:54px;border-radius:16px;border:0;background:var(--warn);color:#1a1200;font-weight:700;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px}
+.card h3{margin:0 0 6px;font-size:.95rem}
+ul{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+li{display:grid;grid-template-columns:44px 12px 1fr;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:.88rem}
+li:first-child{border-top:0}li time{color:var(--mute);font-size:.78rem}
+li i{width:9px;height:9px;border-radius:50%;background:var(--mute)}li.ok i{background:var(--ok)}li.bad i{background:var(--al)}li.warn i{background:var(--warn)}
+.empty{color:var(--mute);font-size:.85rem;padding:8px 0}
+.link{align-self:center;background:none;border:0;color:var(--mute);font-size:.82rem;text-decoration:underline;cursor:pointer;padding:10px}
+.login{min-height:calc(100vh - 60px);justify-content:center}
+.login h1{font-size:1.6rem}.login p{margin:0;color:var(--mute);font-size:.9rem;line-height:1.45}
+label{display:grid;gap:6px;font-size:.82rem;color:var(--mute)}
+input{width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);background:#0a101c;font-size:1rem}
+input:focus-visible,button:focus-visible{outline:2px solid var(--k);outline-offset:2px}
+.go{min-height:54px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:11px 16px;border-radius:12px;font-size:.88rem;opacity:0;pointer-events:none;transition:.25s;max-width:90%;z-index:5}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-s="-1">
+
+<section class="login" id="login">
+  <div><h1>Central de alarme</h1></div>
+  <p>Entre com o acesso MQTT do seu EMQX e o PIN do alarme. Os dados ficam salvos somente neste navegador.</p>
+  <label>Usuário MQTT<input id="user" autocomplete="username" autocapitalize="none"></label>
+  <label>Senha MQTT<input id="pass" type="password" autocomplete="current-password"></label>
+  <label>PIN do alarme<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+  <button class="go" id="save">Salvar e conectar</button>
+</section>
+
+<main id="app" class="hidden">
+  <header>
+    <div><small>Central de alarme</small><h1>Sítio São José</h1></div>
+    <div class="pills"><span id="conn" class="pill wait">Conectando</span><span id="esp" class="pill wait">Central: aguardando</span></div>
+  </header>
+
+  <section class="hero" aria-live="polite">
+    <div class="dial">
+      <svg viewBox="0 0 200 200"><circle class="trk" cx="100" cy="100" r="90"/><circle class="arc" cx="100" cy="100" r="90"/></svg>
+      <div class="ico" id="ico"></div>
+    </div>
+    <h2 id="st">Aguardando</h2>
+    <p class="desc" id="desc">Esperando o estado da central.</p>
+    <p class="since" id="since"></p>
+  </section>
+
+  <button class="hold" id="main" disabled><div class="fill"></div><span id="mainLbl">Aguarde</span></button>
+  <p class="hint">Segure o botão até preencher para confirmar.</p>
+  <button class="mute hidden" id="mute">Silenciar sirene</button>
+  <button class="hold panic" id="panic"><div class="fill"></div><span>Segure para acionar pânico</span></button>
+
+  <section class="card"><h3>Histórico</h3><ul id="log"></ul><p class="empty" id="empty">Nenhum evento ainda.</p></section>
+  <button class="link" id="forget">Sair e apagar acesso deste aparelho</button>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="mqtt.min.js"></script>
+<script>
+(function(){
+'use strict';
+const WS_URL='wss://c2021173.ala.us-east-1.emqxsl.com:8084/mqtt';
+const T={cmd:'alarme/casa01/comando',state:'alarme/casa01/estado',ev:'alarme/casa01/evento',on:'alarme/casa01/conexao'};
+const $=id=>document.getElementById(id);
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let client=null,cur=-1,pin='',toastT=null,connected=false,espOnline=null;
+const svg=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>';
+const ICON=[svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'),svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),svg('<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4z"/><path d="M10 21a2 2 0 0 0 4 0"/>')];
+const NAME=['Desarmado','Armado','Disparado'];
+const DESC=['O sistema está desativado.','Monitoramento ativo.','A sirene foi acionada.'];
+const EV={ALARME_ARMADO:['Alarme armado','ok'],ALARME_DESARMADO:['Alarme desarmado',''],ALARME_DISPARADO:['Alarme disparado','bad'],ALARME_SILENCIADO:['Sirene silenciada','warn'],DISPOSITIVO_CONECTADO:['Central conectada','ok'],COMANDO_RECUSADO:['Comando recusado pela central','bad']};
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800);}
+function addLog(text,kind){
+  const li=document.createElement('li'),tm=document.createElement('time'),dot=document.createElement('i'),sp=document.createElement('span');
+  li.className=kind||'';tm.textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});sp.textContent=text;
+  li.append(tm,dot,sp);$('log').prepend(li);$('empty').classList.add('hidden');
+  while($('log').children.length>40)$('log').lastChild.remove();
+}
+function setConn(text,cls){$('conn').textContent=text;$('conn').className='pill '+cls;}
+function setEsp(v){
+  espOnline=v;const e=$('esp');
+  e.textContent=v===true?'Central online':v===false?'Central offline':'Central: aguardando';
+  e.className='pill '+(v===true?'ok':v===false?'bad':'wait');refresh();
+}
+function refresh(){
+  const live=connected&&espOnline===true;
+  $('main').disabled=!(live&&cur!==-1);$('panic').disabled=!live;$('mute').disabled=!live;
+  $('mainLbl').textContent=cur===-1?'Aguarde':!live?'Central indisponível':cur===0?'Segure para armar':'Segure para desarmar';
+  if(cur===-1)$('desc').textContent=connected?'Esperando o estado da central.':'Conectando ao servidor.';
+  else $('desc').textContent=!connected?'Sem conexão. Último estado conhecido.':espOnline===false?'Central offline. Último estado conhecido.':DESC[cur];
+}
+function show(s){
+  s=Number(s);if(![0,1,2].includes(s))return;
+  if(s!==cur){
+    if(cur!==-1&&navigator.vibrate)navigator.vibrate(s===2?[300,100,300,100,300]:80);
+    cur=s;document.body.dataset.s=s;$('ico').innerHTML=ICON[s];$('st').textContent=NAME[s];
+    $('mute').classList.toggle('hidden',s!==2);
+    document.title=(s===2?'ALERTA - ':'')+NAME[s]+' | Alarme';
+  }
+  refresh();
+  $('since').textContent='Atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+}
+function send(cmd,label){
+  if(!client||!client.connected){toast('Sem conexão. Comando não enviado.');return;}
+  client.publish(T.cmd,pin+':'+cmd,{qos:1},err=>{
+    if(err){toast('Falha ao enviar o comando.');addLog('Falha ao enviar '+label,'bad');}
+    else{toast('Comando enviado: '+label);addLog('Você enviou: '+label);}
+  });
+}
+function connect(user,pass){
+  if(typeof mqtt==='undefined'){setConn('Biblioteca MQTT indisponível','bad');return;}
+  if(client){try{client.end(true)}catch(e){}}
+  cur=-1;connected=false;document.body.dataset.s='-1';setEsp(null);
+  setConn('Conectando','wait');
+  client=mqtt.connect(WS_URL,{username:user,password:pass,clientId:'painel_'+Math.random().toString(16).slice(2,12),clean:true,connectTimeout:10000,keepalive:45,reconnectPeriod:5000,resubscribe:true});
+  client.on('connect',()=>{connected=true;setConn('Conectado','ok');refresh();client.subscribe([T.state,T.ev,T.on],{qos:1});});
+  client.on('reconnect',()=>setConn('Reconectando','wait'));
+  client.on('offline',()=>{connected=false;setConn('Offline','bad');setEsp(null);});
+  client.on('close',()=>{connected=false;setConn('Desconectado','bad');setEsp(null);});
+  client.on('error',err=>{
+    console.error(err);
+    if(/bad user|not authorized|identifier rejected/i.test(String(err&&err.message||err))){
+      try{client.end(true)}catch(e){}
+      alert('O EMQX recusou o usuário ou a senha. Informe os dados novamente.');forget();
+    }else setConn('Erro de conexão','bad');
+  });
+  client.on('message',(topic,payload)=>{
+    const msg=payload.toString();
+    if(topic===T.state){try{show(JSON.parse(msg).s);}catch(e){console.warn('Estado inválido',msg);}}
+    else if(topic===T.on){setEsp(msg==='online');addLog('Central '+(msg==='online'?'online':'offline'),msg==='online'?'ok':'bad');}
+    else if(topic===T.ev){
+      const e=EV[msg]||[msg,''];addLog(e[0],e[1]);
+      if(msg==='COMANDO_RECUSADO')toast('A central recusou o comando. Confira o PIN.');
+    }
+  });
+}
+function open(user,pass,p){pin=p;if(window.AndroidBridge)try{AndroidBridge.start(user,pass)}catch(e){}$('login').classList.add('hidden');$('app').classList.remove('hidden');connect(user,pass);}
+function forget(){
+  if(client)try{client.end(true)}catch(e){}
+  if(window.AndroidBridge)try{AndroidBridge.stop()}catch(e){}
+  ['alarme_mqtt_user','alarme_mqtt_pass','alarme_pin'].forEach(ls.del);location.reload();
+}
+function hold(el,ms,fn){
+  let t=null;el.style.setProperty('--ms',ms+'ms');
+  const start=()=>{if(el.disabled||t)return;el.classList.add('on');t=setTimeout(()=>{t=null;el.classList.remove('on');if(el.disabled)return;if(navigator.vibrate)navigator.vibrate(40);fn();},ms);};
+  const stop=()=>{if(t){clearTimeout(t);t=null;}el.classList.remove('on');};
+  el.addEventListener('pointerdown',e=>{e.preventDefault();start();});
+  ['pointerup','pointerleave','pointercancel','keyup','blur'].forEach(n=>el.addEventListener(n,stop));
+  el.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();start();}});
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+}
+hold($('main'),700,()=>cur===0?send('ARMAR','armar'):send('DESARMAR','desarmar'));
+hold($('panic'),1500,()=>send('PANICO','pânico'));
+$('mute').onclick=()=>send('SILENCIAR','silenciar sirene');
+$('forget').onclick=()=>{if(confirm('Apagar usuário, senha e PIN deste aparelho?'))forget();};
+function save(){
+  const u=$('user').value.trim(),p=$('pass').value,n=$('pin').value.trim();
+  if(!u||!p||!n){toast('Informe usuário, senha MQTT e PIN do alarme.');return;}
+  ls.set('alarme_mqtt_user',u);ls.set('alarme_mqtt_pass',p);ls.set('alarme_pin',n);open(u,p,n);
+}
+$('save').onclick=save;
+['user','pass','pin'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')save();}));
+const su=ls.get('alarme_mqtt_user'),sp=ls.get('alarme_mqtt_pass'),sn=ls.get('alarme_pin');
+if(su&&sp&&sn)open(su,sp,sn);
+})();
+</script>
+</body>
+</html>
