@@ -8,12 +8,15 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.hivemq.client.mqtt.MqttClient
@@ -46,52 +49,125 @@ class AlarmService : Service() {
     private var dead = false
     private val h = Handler(Looper.getMainLooper())
 
+    @Volatile private var connecting = false
+    @Volatile private var retryPending = false
+    @Volatile private var downArmed = false
+    private var retryDelay = 3000L
+    private var lastFg = ""
+    private var lastEvt = ""
+    private var lastEvtT = 0L
+    private var wake: PowerManager.WakeLock? = null
+    private var netCb: ConnectivityManager.NetworkCallback? = null
+
+    private val retryR = Runnable { retryPending = false; ensureConnected() }
+    // so mostra "sem conexao" na notificacao se ficar caido por mais de 45s (evita piscar/loop)
+    private val downR = Runnable { link = "sem conexão"; refreshFg() }
+
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         createChannels()
+        try {
+            val pm = getSystemService(PowerManager::class.java)
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "alarme:mqtt").apply {
+                setReferenceCounted(false); acquire()
+            }
+        } catch (e: Exception) {}
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    h.post { retryDelay = 3000L; ensureConnected() }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            netCb = cb
+        } catch (e: Exception) {}
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startFg()
         val act = intent?.action
-        if (act != null && act.startsWith("CMD_")) { sendCmd(act.removePrefix("CMD_")); return START_STICKY }
+        if (act != null && act.startsWith("CMD_")) {
+            sendCmd(act.removePrefix("CMD_"))
+            return START_STICKY
+        }
         val sp = Prefs.get(this)
         val u = sp.getString("u", null)
         val p = sp.getString("p", null)
         if (u == null || p == null) { stopSelf(); return START_NOT_STICKY }
-        if (client == null || u != user || p != pass) { user = u; pass = p; connect() }
+        if (client != null && (u != user || p != pass)) {
+            client?.disconnect(); client = null; connecting = false
+        }
+        user = u; pass = p
+        // so reconecta se estiver caido (ex.: ao abrir o app). Se ja esta conectado, nao faz nada.
+        ensureConnected()
         return START_STICKY
     }
 
     override fun onDestroy() {
         dead = true
         h.removeCallbacksAndMessages(null)
+        try { netCb?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (e: Exception) {}
+        try { wake?.let { if (it.isHeld) it.release() } } catch (e: Exception) {}
         client?.disconnect()
         super.onDestroy()
     }
 
-    private fun connect() {
-        h.removeCallbacksAndMessages(null)
-        client?.disconnect()
-        link = "conectando"; refreshFg()
-        val c = MqttClient.builder().useMqttVersion3()
-            .identifier("app_" + UUID.randomUUID().toString().take(8))
+    private fun buildClient(): Mqtt3AsyncClient {
+        val sp = Prefs.get(this)
+        // ID fixo: o broker derruba conexoes antigas "fantasmas" em vez de acumular sessoes
+        val cid = sp.getString("cid", null)
+            ?: ("app_" + UUID.randomUUID().toString().take(12)).also { sp.edit().putString("cid", it).apply() }
+        return MqttClient.builder().useMqttVersion3()
+            .identifier(cid)
             .serverHost(HOST).serverPort(8883).sslWithDefaultConfig()
-            .automaticReconnectWithDefaultConfig()
-            .addConnectedListener { link = "conectado"; refreshFg(); subscribeAll() }
-            .addDisconnectedListener { if (!dead) { link = "reconectando"; refreshFg() } }
+            .addConnectedListener { onUp() }
+            .addDisconnectedListener { onDown() }
             .buildAsync()
-        client = c
-        c.connectWith().simpleAuth().username(user!!).password(pass!!.toByteArray())
-            .applySimpleAuth().keepAlive(60).send()
+    }
+
+    // Unico ponto de conexao: nunca cria cliente novo nem abre conexoes em paralelo.
+    private fun ensureConnected() {
+        if (dead || connecting) return
+        val u = user ?: return
+        val p = pass ?: return
+        val c = client ?: buildClient().also { client = it }
+        if (c.state.isConnected) return
+        connecting = true
+        c.connectWith().simpleAuth().username(u).password(p.toByteArray())
+            .applySimpleAuth().keepAlive(30).send()
             .whenComplete { _, t ->
-                if (t != null && !dead && client === c) {
-                    link = "falha ao conectar"; refreshFg()
-                    h.postDelayed({ if (!dead && client === c) connect() }, 15000)
-                }
+                connecting = false
+                if (t != null) scheduleRetry()
             }
+    }
+
+    private fun scheduleRetry() {
+        if (dead || retryPending) return
+        retryPending = true
+        h.postDelayed(retryR, retryDelay)
+        retryDelay = minOf(retryDelay * 2, 30000L)
+    }
+
+    private fun onUp() {
+        connecting = false
+        retryDelay = 3000L
+        retryPending = false
+        downArmed = false
+        h.removeCallbacks(retryR)
+        h.removeCallbacks(downR)
+        link = "conectado"
+        refreshFg()
+        subscribeAll()
+    }
+
+    private fun onDown() {
+        if (dead) return
+        connecting = false
+        if (!downArmed) { downArmed = true; h.postDelayed(downR, 45000L) }
+        scheduleRetry()
     }
 
     private fun subscribeAll() {
@@ -104,6 +180,12 @@ class AlarmService : Service() {
 
     private fun onMsg(m: Mqtt3Publish) {
         val msg = String(m.payloadAsBytes)
+        if (m.topic.toString() == T_EVENT) {
+            val now = System.currentTimeMillis()
+            // ignora evento retido (reenviado a cada reconexao) e repeticao em curto intervalo
+            if (m.isRetain || (msg == lastEvt && now - lastEvtT < 5000)) return
+            lastEvt = msg; lastEvtT = now
+        }
         when (m.topic.toString()) {
             T_STATE -> {
                 val s = Regex("\"s\"\\s*:\\s*(\\d)").find(msg)?.groupValues?.get(1)
@@ -153,6 +235,7 @@ class AlarmService : Service() {
 
     private fun sendCmd(cmd: String) {
         val pin = Prefs.get(this).getString("n", null) ?: return
+        if (client?.state?.isConnected != true) { ensureConnected(); return }
         client?.publishWith()?.topic(T_CMD)?.qos(MqttQos.AT_LEAST_ONCE)
             ?.payload((pin + ":" + cmd).toByteArray())?.send()
     }
@@ -180,6 +263,9 @@ class AlarmService : Service() {
     }
 
     private fun refreshFg() {
+        val key = "$estado|$central|$link"
+        if (key == lastFg) return
+        lastFg = key
         getSystemService(NotificationManager::class.java).notify(FG_ID, fgNotif())
     }
 

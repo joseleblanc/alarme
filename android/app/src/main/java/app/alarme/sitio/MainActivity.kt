@@ -63,6 +63,11 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         askBattery()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // ao abrir o app: garante que o servico esta rodando e reconecta se estiver caido
         if (Prefs.get(this).contains("u")) AlarmService.start(this)
     }
 
