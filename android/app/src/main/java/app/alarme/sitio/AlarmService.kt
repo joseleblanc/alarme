@@ -28,6 +28,7 @@ class AlarmService : Service() {
         const val T_STATE = "alarme/casa01/estado"
         const val T_EVENT = "alarme/casa01/evento"
         const val T_CONN = "alarme/casa01/conexao"
+        const val T_CMD = "alarme/casa01/comando"
         const val CH_FG = "monitoramento"
         const val CH_EVENTS = "eventos"
         const val CH_ALARM = "alarme_disparado"
@@ -54,6 +55,8 @@ class AlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startFg()
+        val act = intent?.action
+        if (act != null && act.startsWith("CMD_")) { sendCmd(act.removePrefix("CMD_")); return START_STICKY }
         val sp = Prefs.get(this)
         val u = sp.getString("u", null)
         val p = sp.getString("p", null)
@@ -131,7 +134,7 @@ class AlarmService : Service() {
 
     private fun post(title: String, text: String, alarm: Boolean) {
         val n = NotificationCompat.Builder(this, if (alarm) CH_ALARM else CH_EVENTS)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
             .setContentTitle(title).setContentText(text)
             .setContentIntent(openIntent()).setAutoCancel(true)
             .setPriority(if (alarm) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
@@ -140,12 +143,32 @@ class AlarmService : Service() {
         getSystemService(NotificationManager::class.java).notify(nid++, n)
     }
 
-    private fun fgNotif(): Notification =
-        NotificationCompat.Builder(this, CH_FG)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Central de alarme")
-            .setContentText("Alarme $estado. Central $central. Servidor $link.")
-            .setOngoing(true).setContentIntent(openIntent()).build()
+    private fun action(label: String, cmd: String, code: Int) = NotificationCompat.Action.Builder(
+        0, label, PendingIntent.getService(this, code,
+            Intent(this, AlarmService::class.java).setAction("CMD_" + cmd),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build()
+
+    private fun sendCmd(cmd: String) {
+        val pin = Prefs.get(this).getString("n", null) ?: return
+        client?.publishWith()?.topic(T_CMD)?.qos(MqttQos.AT_LEAST_ONCE)
+            ?.payload((pin + ":" + cmd).toByteArray())?.send()
+    }
+
+    private fun fgNotif(): Notification {
+        val b = NotificationCompat.Builder(this, CH_FG)
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setColor(when (estado) { "armado" -> 0xFF34D3A0.toInt(); "DISPARADO" -> 0xFFFF5A4E.toInt(); else -> 0xFF8AA0C8.toInt() })
+            .setContentTitle("Alarme " + estado)
+            .setContentText("Central $central. Servidor $link.")
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(openIntent())
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        if (central == "online") when (estado) {
+            "desarmado" -> b.addAction(action("Armar", "ARMAR", 1))
+            "armado" -> b.addAction(action("Desarmar", "DESARMAR", 2))
+            "DISPARADO" -> { b.addAction(action("Silenciar", "SILENCIAR", 3)); b.addAction(action("Desarmar", "DESARMAR", 2)) }
+        }
+        return b.build()
+    }
 
     private fun startFg() {
         if (Build.VERSION.SDK_INT >= 34)

@@ -178,7 +178,7 @@ function connect(user,pass){
     }
   });
 }
-function open(user,pass,p){pin=p;if(window.AndroidBridge)try{AndroidBridge.start(user,pass)}catch(e){}$('login').classList.add('hidden');$('app').classList.remove('hidden');connect(user,pass);}
+function open(user,pass,p){pin=p;if(window.AndroidBridge)try{AndroidBridge.start(user,pass,p)}catch(e){}$('login').classList.add('hidden');$('app').classList.remove('hidden');connect(user,pass);}
 function forget(){
   if(client)try{client.end(true)}catch(e){}
   if(window.AndroidBridge)try{AndroidBridge.stop()}catch(e){}

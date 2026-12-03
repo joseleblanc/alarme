@@ -19,12 +19,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 class Bridge(private val ctx: Context) {
-    @JavascriptInterface fun start(user: String, pass: String) {
-        Prefs.get(ctx).edit().putString("u", user).putString("p", pass).apply()
+    @JavascriptInterface fun start(user: String, pass: String, pin: String) {
+        Prefs.get(ctx).edit().putString("u", user).putString("p", pass).putString("n", pin).apply()
         AlarmService.start(ctx)
     }
     @JavascriptInterface fun stop() {
-        Prefs.get(ctx).edit().remove("u").remove("p").apply()
+        Prefs.get(ctx).edit().remove("u").remove("p").remove("n").apply()
         ctx.stopService(Intent(ctx, AlarmService::class.java))
     }
 }
