@@ -110,8 +110,6 @@ class AlarmService : Service() {
             T_CONN -> {
                 central = if (msg == "online") "online" else "offline"
                 refreshFg()
-                // mensagens retidas chegam ao assinar: só avisa mudanças ao vivo
-                if (!m.isRetain) post("Central " + central, "Sítio São José", false)
             }
             T_EVENT -> {
                 val (title, alarm) = when (msg) {
