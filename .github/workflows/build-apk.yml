@@ -31,3 +31,4 @@ jobs:
           name: APK mais recente
           body: APK de depuração gerado automaticamente a partir do último commit.
           files: android/app/build/outputs/apk/debug/app-debug.apk
+  
