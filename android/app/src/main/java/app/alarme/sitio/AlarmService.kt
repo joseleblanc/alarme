@@ -9,7 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
-import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,7 +31,7 @@ class AlarmService : Service() {
         const val T_CMD = "alarme/casa01/comando"
         const val CH_FG = "monitoramento"
         const val CH_EVENTS = "eventos"
-        const val CH_ALARM = "alarme_disparado"
+        const val CH_ALARM = "alarme_disparado_v2"
         const val FG_ID = 1
         fun start(c: Context) = ContextCompat.startForegroundService(c, Intent(c, AlarmService::class.java))
     }
@@ -129,6 +129,8 @@ class AlarmService : Service() {
         }
     }
 
+    private fun sirenUri(): Uri = Uri.parse("android.resource://" + packageName + "/" + R.raw.sirene)
+
     private fun openIntent() = PendingIntent.getActivity(this, 0,
         Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
@@ -139,6 +141,7 @@ class AlarmService : Service() {
             .setContentIntent(openIntent()).setAutoCancel(true)
             .setPriority(if (alarm) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(if (alarm) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_STATUS)
+            .apply { if (alarm && Build.VERSION.SDK_INT < 26) setSound(sirenUri()) }
             .build()
         getSystemService(NotificationManager::class.java).notify(nid++, n)
     }
@@ -185,10 +188,11 @@ class AlarmService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CH_FG, "Monitoramento", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CH_EVENTS, "Eventos do alarme", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.deleteNotificationChannel("alarme_disparado")
         val a = NotificationChannel(CH_ALARM, "Alarme disparado", NotificationManager.IMPORTANCE_HIGH)
         a.enableVibration(true)
         a.vibrationPattern = longArrayOf(0, 500, 200, 500, 200, 500)
-        a.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+        a.setSound(sirenUri(),
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
         nm.createNotificationChannel(a)
